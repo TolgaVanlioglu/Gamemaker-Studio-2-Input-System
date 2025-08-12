@@ -58,8 +58,7 @@ for(var a = 0; a < 4; a++)
 
 global.gGPIds = [];
 global.gGPCount = 0;
-global.gGPMain = -1;
-global.gGPMode = false; //true if gamepad was used last
+global.gGPMode = false; //true if gamepad was used for last input
 global.gGPTreshold = 0.1;
 
 global.gGPMainControllerEnabled = false;
@@ -69,14 +68,18 @@ for(var a = 0; a < 12; a++)
 	global.gGPAxisVals[a][0] = 0; //lh val
 	global.gGPAxisVals[a][1] = 0; //lv val
 	global.gGPAxisVals[a][2] = 0; //rh val
-	global.gGPAxisVals[a][3] = 0; //motorhome val
+	global.gGPAxisVals[a][3] = 0; //rv val
 	global.gGPAxisVals[a][4] = 0; //lh pressed
 	global.gGPAxisVals[a][5] = 0; //lv pressed
 	global.gGPAxisVals[a][6] = 0; //rh pressed
-	global.gGPAxisVals[a][7] = 0; //motorhome pressed
+	global.gGPAxisVals[a][7] = 0; //rv pressed
 }
 
 //Functions
+//"_controller" determines if it should check for keyboard (0), controller (1) or both (2)
+//"_cid" is the controller id to check for
+//"_player" determines which player's inputs to check for, -1 checks for all players
+
 function fn_get_input_axisval(_axis, _analog = false, _player = -1)
 {
 	if(_player == -1)
