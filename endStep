@@ -1,0 +1,15 @@
+//This code runs in the "end step" event of a persistent object
+//It is used for checking when a joystick is "pressed" in a direction (not "held"). There is no built-in function for this :(
+
+for(var a = 0; a < 12; a++)
+{
+	if(global.gGPAxisVals[a][0] < gamepad_axis_value(a, gp_axislh))
+		global.gGPAxisVals[a][4] = true;
+	else
+		global.gGPAxisVals[a][4] = false;
+	
+	global.gGPAxisVals[a][0] = gamepad_axis_value(a, gp_axislh); //lh
+	global.gGPAxisVals[a][1] = gamepad_axis_value(a, gp_axislv); //lv
+	global.gGPAxisVals[a][2] = gamepad_axis_value(a, gp_axisrh); //rh
+	global.gGPAxisVals[a][3] = gamepad_axis_value(a, gp_axisrv); //rv
+}
