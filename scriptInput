@@ -1,0 +1,466 @@
+//Definitions
+#macro gp_axislr "0"
+#macro gp_axislu "1"
+#macro gp_axisll "2"
+#macro gp_axisld "3"
+#macro gp_axisrr "4"
+#macro gp_axisru "5"
+#macro gp_axisrl "6"
+#macro gp_axisrd "7"
+
+enum Inputs
+{
+	Right,
+	Up,
+	Left,
+	Down,
+	ItemUse,
+	SlowMo,
+	FastMo,
+	Enter,
+	Back,
+	Tab,
+	AnyMove,
+	AnyAim,
+	Pause
+}
+
+for(var a = 0; a < 4; a++)
+{
+	global.gInpsKBPlayer[a][Inputs.Right]	 = [ord("D"), vk_right];
+	global.gInpsKBPlayer[a][Inputs.Up]		 = [ord("W"), vk_up];
+	global.gInpsKBPlayer[a][Inputs.Left]	 = [ord("A"), vk_left];
+	global.gInpsKBPlayer[a][Inputs.Down]	 = [ord("S"), vk_down];
+	global.gInpsKBPlayer[a][Inputs.ItemUse]	 = [-1];
+	global.gInpsKBPlayer[a][Inputs.Tab]		 = [vk_tab];
+	global.gInpsKBPlayer[a][Inputs.SlowMo]	 = [vk_shift];
+	global.gInpsKBPlayer[a][Inputs.FastMo]	 = [vk_space];
+	global.gInpsKBPlayer[a][Inputs.Enter]	 = [vk_enter];
+	global.gInpsKBPlayer[a][Inputs.Back]	 = [vk_escape];
+	global.gInpsKBPlayer[a][Inputs.AnyMove]	 = [ord("D"), vk_right, ord("W"), vk_up, ord("A"), vk_left, ord("S"), vk_down];
+	global.gInpsKBPlayer[a][Inputs.AnyAim]	 = [-1];
+	global.gInpsKBPlayer[a][Inputs.Pause]	 = [vk_escape];
+
+	global.gInpsGPPlayer[a][Inputs.Right]	 = [gp_padr, gp_axislr];
+	global.gInpsGPPlayer[a][Inputs.Up]		 = [gp_padu, gp_axislu];
+	global.gInpsGPPlayer[a][Inputs.Left]	 = [gp_padl, gp_axisll];
+	global.gInpsGPPlayer[a][Inputs.Down]	 = [gp_padd, gp_axisld];
+	global.gInpsGPPlayer[a][Inputs.ItemUse]	 = [gp_shoulderrb, gp_shoulderr];
+	global.gInpsGPPlayer[a][Inputs.Tab]		 = [gp_select];
+	global.gInpsGPPlayer[a][Inputs.SlowMo]	 = [gp_shoulderl];
+	global.gInpsGPPlayer[a][Inputs.FastMo]	 = [gp_shoulderlb];
+	global.gInpsGPPlayer[a][Inputs.Enter]	 = [gp_face1];
+	global.gInpsGPPlayer[a][Inputs.Back]	 = [gp_face2];
+	global.gInpsGPPlayer[a][Inputs.AnyMove]	 = [gp_padr, gp_axislr, gp_padu, gp_axislu, gp_padl, gp_axisll, gp_padd, gp_axisld];
+	global.gInpsGPPlayer[a][Inputs.AnyAim]	 = [gp_axisrr, gp_axisru, gp_axisrl, gp_axisrd];
+	global.gInpsGPPlayer[a][Inputs.Pause]	 = [gp_start];
+}
+
+global.gGPIds = [];
+global.gGPCount = 0;
+global.gGPMain = -1;
+global.gGPMode = false; //true if gamepad was used last
+global.gGPTreshold = 0.1;
+
+global.gGPMainControllerEnabled = false;
+
+for(var a = 0; a < 12; a++)
+{
+	global.gGPAxisVals[a][0] = 0; //lh val
+	global.gGPAxisVals[a][1] = 0; //lv val
+	global.gGPAxisVals[a][2] = 0; //rh val
+	global.gGPAxisVals[a][3] = 0; //motorhome val
+	global.gGPAxisVals[a][4] = 0; //lh pressed
+	global.gGPAxisVals[a][5] = 0; //lv pressed
+	global.gGPAxisVals[a][6] = 0; //rh pressed
+	global.gGPAxisVals[a][7] = 0; //motorhome pressed
+}
+
+//Functions
+function fn_get_input_axisval(_axis, _analog = false, _player = -1)
+{
+	if(_player == -1)
+	{
+		return fn_get_input_axisval_any(_axis, _analog);
+	}
+	
+	var _ret = 0;
+	var _cid = 0;
+	var _controller = 2;
+	
+	if(_player < global.gGPCount)
+	{
+		_cid = global.gGPIds[_player];
+	}
+	else
+	{
+		_controller = _controller == 2 ? 0 : -1;
+	}
+	
+	
+	_ret = abs(gamepad_axis_value(_cid, _axis))
+			
+	if(abs(_ret) > global.gGPTreshold)
+	{
+		_ret = ((_ret-global.gGPTreshold)/(1-global.gGPTreshold))*sign(gamepad_axis_value(_cid, _axis));
+	}
+	else
+	{
+		_ret = 0;
+	}
+	
+	return _ret;
+}
+
+function fn_get_input_held(_type, _analog = false, _player = -1)//, _player = 0, _controller = 2, _analog = false)
+{
+	if(_player == -1)
+	{
+		return fn_get_input_held_any(_type, _analog);
+	}
+	
+	var _ret = false;
+	var _lastdone = false;
+	var _cid = 0;
+	
+	var _controller = 2;
+	
+	if(_player < global.gGPCount)
+	{
+		_cid = global.gGPIds[_player];
+	}
+	else
+	{
+		_controller = _controller == 2 ? 0 : -1;
+	}
+	
+	if(_controller == 2 || _controller == 1)
+	{
+		var _l = array_length(global.gInpsGPPlayer[_player][_type]);
+		
+		for(var a = 0; a < _l; a++)
+		{
+			switch(global.gInpsGPPlayer[_player][_type][a])
+			{
+				default:
+					_ret = (_ret > global.gGPTreshold) || gamepad_button_check(_cid, global.gInpsGPPlayer[_player][_type][a]);
+										
+					if(_analog && _ret) _ret = gamepad_button_value(_cid, global.gInpsGPPlayer[_player][_type][a]);
+					break;
+				case gp_axislr:
+					_ret = _ret || gamepad_axis_value(_cid, gp_axislh) > global.gGPTreshold;
+					
+					if(_analog && _ret)	_ret = (abs(gamepad_axis_value(_cid, gp_axislh))-global.gGPTreshold)/(1-global.gGPTreshold);
+					break;
+				case gp_axisll:
+					_ret = _ret || gamepad_axis_value(_cid, gp_axislh) < -global.gGPTreshold;
+					
+					if(_analog && _ret) _ret = (abs(gamepad_axis_value(_cid, gp_axislh))-global.gGPTreshold)/(1-global.gGPTreshold);
+					break;
+				case gp_axislu:
+					_ret = _ret || gamepad_axis_value(_cid, gp_axislv) < -global.gGPTreshold;
+					
+					if(_analog && _ret) _ret = (abs(gamepad_axis_value(_cid, gp_axislv))-global.gGPTreshold)/(1-global.gGPTreshold);
+					break;
+				case gp_axisld:
+					_ret = _ret || gamepad_axis_value(_cid, gp_axislv) > global.gGPTreshold;
+					
+					if(_analog && _ret) _ret = (abs(gamepad_axis_value(_cid, gp_axislv))-global.gGPTreshold)/(1-global.gGPTreshold);
+					break;
+				case gp_axisrr:
+					_ret = _ret || gamepad_axis_value(_cid, gp_axisrh) > global.gGPTreshold;
+					
+					if(_analog && _ret) _ret = (abs(gamepad_axis_value(_cid, gp_axisrh))-global.gGPTreshold)/(1-global.gGPTreshold);
+					break;
+				case gp_axisrl:
+					_ret = _ret || gamepad_axis_value(_cid, gp_axisrh) < -global.gGPTreshold;
+					
+					if(_analog && _ret) _ret = (abs(gamepad_axis_value(_cid, gp_axisrh))-global.gGPTreshold)/(1-global.gGPTreshold);
+					break;
+				case gp_axisru:
+					_ret = _ret || gamepad_axis_value(_cid, gp_axisrv) < -global.gGPTreshold;
+					
+					if(_analog && _ret) _ret = (abs(gamepad_axis_value(_cid, gp_axisrv))-global.gGPTreshold)/(1-global.gGPTreshold);
+					break;
+				case gp_axisrd:
+					_ret = _ret || gamepad_axis_value(_cid, gp_axisrv) > global.gGPTreshold;
+					
+					if(_analog && _ret) _ret = (abs(gamepad_axis_value(_cid, gp_axisrv))-global.gGPTreshold)/(1-global.gGPTreshold);
+					break;
+			}
+			
+			if(_ret > global.gGPTreshold) break;
+		}
+		
+		if(_ret > 0)
+		{
+			global.gGPMode = true;
+			_lastdone = true;
+		}
+	}
+	
+	if(_controller == 2 || _controller == 0)
+	{
+		var _l = array_length(global.gInpsKBPlayer[_player][_type]);
+		
+		
+		for(var a = 0; a < _l; a++)
+		{
+			switch(global.gInpsKBPlayer[_player][_type][a])
+			{
+				default:
+					_ret = _ret == 0 ? keyboard_check(global.gInpsKBPlayer[_player][_type][a]) : _ret;
+					break;
+			}
+		}
+		
+		if(_ret > 0 && !_lastdone)
+			global.gGPMode = false;
+	}
+	
+	return _ret;
+}
+
+function fn_get_input_pressed(_type, _player = -1)
+{
+	if(_player == -1)
+	{
+		return fn_get_input_pressed_any(_type);
+	}
+	
+	var _ret = false;
+	var _lastdone = false;
+	var _cid = 0;
+	
+	var _controller = 2;
+	
+	if(_player < global.gGPCount)
+	{
+		_cid = global.gGPIds[_player];
+	}
+	else
+	{
+		_controller = _controller == 2 ? 0 : -1;
+	}
+	
+	if(_controller == 2 || _controller == 1)
+	{
+		var _l = array_length(global.gInpsGPPlayer[_player][_type]);
+		
+		
+		for(var a = 0; a < _l; a++)
+		{
+			switch(global.gInpsGPPlayer[_player][_type][a])
+			{
+				default:
+					_ret = _ret || gamepad_button_check_pressed(_cid, global.gInpsGPPlayer[_player][_type][a]);
+					break;
+				case gp_axislr:
+					_ret = _ret || ((abs(global.gGPAxisVals[_cid][0]) < global.gGPTreshold) && (gamepad_axis_value(_cid, gp_axislh) >= global.gGPTreshold));
+					break;
+				case gp_axisll:
+					_ret = _ret || ((abs(global.gGPAxisVals[_cid][0]) < global.gGPTreshold) && (gamepad_axis_value(_cid, gp_axislh) <= -global.gGPTreshold));
+					break;
+				case gp_axisld:
+					_ret = _ret || ((abs(global.gGPAxisVals[_cid][1]) < global.gGPTreshold) && (gamepad_axis_value(_cid, gp_axislv) >= global.gGPTreshold));
+					break;
+				case gp_axislu:
+					_ret = _ret || ((abs(global.gGPAxisVals[_cid][1]) < global.gGPTreshold) && (gamepad_axis_value(_cid, gp_axislv) <= -global.gGPTreshold));
+					break;
+				case gp_axisrr:
+					_ret = _ret || ((abs(global.gGPAxisVals[_cid][2]) < global.gGPTreshold) && (gamepad_axis_value(_cid, gp_axisrh) >= global.gGPTreshold));
+					break;
+				case gp_axisrl:
+					_ret = _ret || ((abs(global.gGPAxisVals[_cid][2]) < global.gGPTreshold) && (gamepad_axis_value(_cid, gp_axisrh) <= -global.gGPTreshold));
+					break;
+				case gp_axisrd:
+					_ret = _ret || ((abs(global.gGPAxisVals[_cid][3]) < global.gGPTreshold) && (gamepad_axis_value(_cid, gp_axisrv) >= global.gGPTreshold));
+					break;
+				case gp_axisru:
+					_ret = _ret || ((abs(global.gGPAxisVals[_cid][3]) < global.gGPTreshold) && (gamepad_axis_value(_cid, gp_axisrv) <= -global.gGPTreshold));
+					break;
+					
+			}
+		}
+		
+		if(_ret > 0)
+		{
+			global.gGPMode = true;
+			_lastdone = true;
+		}
+	}
+	
+	if(_controller == 2 || _controller == 0)
+	{
+		var _l = array_length(global.gInpsKBPlayer[_player][_type]);
+		
+		for(var a = 0; a < _l; a++)
+		{
+		  switch(global.gInpsKBPlayer[_player][_type][a])
+			{
+				default:
+					_ret = _ret || keyboard_check_pressed(global.gInpsKBPlayer[_player][_type][a]);
+					break;
+			}
+		}
+		
+		if(_ret > 0 && !_lastdone)
+			global.gGPMode = false;
+	}
+	
+	return _ret;
+}
+
+function fn_get_input_released(_type, _player = -1)
+{
+	if(_player == -1)
+	{
+		return fn_get_input_released_any(_type);
+	}
+	
+	var _ret = false;
+	var _lastdone = false;
+	var _cid = 0;
+	
+	var _controller = 2;
+	
+	if(_player < global.gGPCount)
+	{
+		_cid = global.gGPIds[_player];
+	}
+	else
+	{
+		_controller = _controller == 2 ? 0 : -1;
+	}
+	
+	if(_controller == 2 || _controller == 1)
+	{
+		var _l = array_length(global.gInpsGPPlayer[_player][_type]);
+		
+		for(var a = 0; a < _l; a++)
+		{
+			switch(global.gInpsGPPlayer[_player][_type][a])
+			{
+				default:
+					_ret = _ret || gamepad_button_check_released(_cid, global.gInpsGPPlayer[_player][_type][a]);
+					break;
+				case gp_axislr:
+					_ret = _ret || ((abs(gamepad_axis_value(_cid, gp_axislh)) < global.gGPTreshold) && (global.gGPAxisVals[_cid][0] >= global.gGPTreshold));
+					break;
+				case gp_axisll:
+					_ret = _ret || ((abs(gamepad_axis_value(_cid, gp_axislh)) < global.gGPTreshold) && (global.gGPAxisVals[_cid][0] <= -global.gGPTreshold));
+					break;
+				case gp_axisld:
+					_ret = _ret || ((abs(gamepad_axis_value(_cid, gp_axislv)) < global.gGPTreshold) && (global.gGPAxisVals[_cid][1] >= global.gGPTreshold));
+					break;
+				case gp_axislu:
+					_ret = _ret || ((abs(gamepad_axis_value(_cid, gp_axislv)) < global.gGPTreshold) && (global.gGPAxisVals[_cid][1] <= -global.gGPTreshold));
+					break;
+				case gp_axisrr:
+					_ret = _ret || ((abs(gamepad_axis_value(_cid, gp_axisrh)) < global.gGPTreshold) && (global.gGPAxisVals[_cid][2] >= global.gGPTreshold));
+					break;
+				case gp_axisrl:
+					_ret = _ret || ((abs(gamepad_axis_value(_cid, gp_axisrh)) < global.gGPTreshold) && (global.gGPAxisVals[_cid][2] <= -global.gGPTreshold));
+					break;
+				case gp_axisrd:
+					_ret = _ret || ((abs(gamepad_axis_value(_cid, gp_axisrv)) < global.gGPTreshold) && (global.gGPAxisVals[_cid][3] >= global.gGPTreshold));
+					break;
+				case gp_axisru:
+					_ret = _ret || ((abs(gamepad_axis_value(_cid, gp_axisrv)) < global.gGPTreshold) && (global.gGPAxisVals[_cid][3] <= -global.gGPTreshold));
+					break;
+					
+			}
+		}
+		
+		if(_ret > 0)
+		{
+			global.gGPMode = true;
+			_lastdone = true;
+		}
+	}
+	
+	if(_controller == 2 || _controller == 0)
+	{
+		var _l = array_length(global.gInpsKBPlayer[_player][_type]);
+		
+		for(var a = 0; a < _l; a++)
+		{
+		  switch(global.gInpsKBPlayer[_player][_type][a])
+			{
+				default:
+					_ret = _ret || keyboard_check_pressed(global.gInpsKBPlayer[_player][_type][a]);
+					break;
+			}
+		}
+		
+		if(_ret > 0 && !_lastdone)
+			global.gGPMode = false;
+	}
+	
+	return _ret;
+}
+
+
+//any player versions
+function fn_get_input_axisval_any(_axis, _analog = false)
+{
+	var _l = max(array_length(global.gGPIds), 1);
+	var _v = 0;
+	
+	for(var a = 0; a < _l; a++)
+	{
+		_v = fn_get_input_axisval(_axis, _analog, a);
+		
+		if(_v != 0) return _v;
+	}
+	
+	return 0;
+}
+
+function fn_get_input_held_any(_type, _analog = false)
+{
+	var _l = max(array_length(global.gGPIds), 1);
+	var _v = 0;
+	
+	for(var a = 0; a < _l; a++)
+	{
+		_v = fn_get_input_held(_type, _analog, a);
+		
+		if(_v != 0) return _v;
+	}
+	
+	return 0;
+}
+
+function fn_get_input_pressed_any(_type, _analog = false)
+{
+	var _l = max(array_length(global.gGPIds), 1);
+	var _v = 0;
+	show_debug_message($"p len: {_l}");
+	for(var a = 0; a < _l; a++)
+	{
+		show_debug_message($"p id: {a}");
+		_v = fn_get_input_pressed(_type, a);
+		show_debug_message($"p val: {_v}");
+		
+		if(_v != 0) return _v;
+	}
+	show_debug_message($"p end id: {a}\n-------------");
+	
+	return 0;
+}
+
+function fn_get_input_released_any(_type, _analog = false)
+{
+	var _l = max(array_length(global.gGPIds), 1);
+	var _v = 0;
+	
+	for(var a = 0; a < _l; a++)
+	{
+		_v = fn_get_input_released(_type, a);
+		
+		if(_v != 0) return _v;
+	}
+	
+	return 0;
+}
